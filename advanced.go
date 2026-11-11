@@ -2,6 +2,7 @@ package clavex
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -43,55 +44,94 @@ type TrustedDevice struct {
 
 // ── Cross-org token exchange ──────────────────────────────────────────────────
 
-// CrossOrgTrustService manages RFC 8693 token exchange trust relationships
-// between organisations. This allows users authenticated in org A to obtain
-// tokens valid in org B without re-authenticating.
-//
-//	trust, err := client.CrossOrgTrust.Create(ctx, orgID, clavex.CreateCrossOrgTrustParams{
-//	    TrustedOrgSlug: "partner-corp",
-//	    AllowedScopes:  []string{"openid", "profile"},
-//	})
+// CrossOrgTrustService configures directional legacy limits, not consent or
+// delegation authority. Cross-client delegation additionally needs versioned
+// bilateral P and explicit G/H; see DelegationService and DelegationRuntime.
+// The endpoint orgID is SOURCE; TargetOrgSlug is explicitly TARGET.
 type CrossOrgTrustService struct{ c *Client }
 
-// CreateCrossOrgTrustParams defines the fields for a cross-org trust.
+// CreateCrossOrgTrustParams selects the TARGET explicitly; orgID in the URL is SOURCE.
 type CreateCrossOrgTrustParams struct {
-	// TrustedOrgSlug is the slug of the org whose tokens will be accepted.
-	TrustedOrgSlug string `json:"trusted_org_slug"`
-	// AllowedScopes limits the scopes that can be exchanged. Empty = all.
-	AllowedScopes []string `json:"allowed_scopes,omitempty"`
+	IsActive      *bool  `json:"is_active,omitempty"`
+	TargetOrgSlug string `json:"target_org_slug"`
+	// Deprecated: ambiguous historical field, rejected rather than direction-inverted.
+	TrustedOrgSlug   string   `json:"-"`
+	AllowedScopes    []string `json:"allowed_scopes,omitempty"`
+	AllowedClientIDs []string `json:"allowed_client_ids"`
+	MaxTokenTTL      *int     `json:"max_token_ttl,omitempty"`
+	RequireMFA       bool     `json:"require_mfa"`
+}
+type UpdateCrossOrgTrustParams struct {
+	AllowedScopes    []string `json:"allowed_scopes"`
+	AllowedClientIDs []string `json:"allowed_client_ids"`
+	MaxTokenTTL      *int     `json:"max_token_ttl"`
+	RequireMFA       bool     `json:"require_mfa"`
+	IsActive         bool     `json:"is_active"`
 }
 
-// Create establishes a new cross-org trust relationship.
 func (s *CrossOrgTrustService) Create(ctx context.Context, orgID string, p CreateCrossOrgTrustParams) (*CrossOrgTrust, error) {
+	if p.TargetOrgSlug == "" || p.TrustedOrgSlug != "" {
+		return nil, fmt.Errorf("set target_org_slug explicitly; trusted_org_slug is ambiguous and is no longer sent")
+	}
 	var out CrossOrgTrust
-	return &out, s.c.post(ctx, orgPath(orgID, "/cross-org-trusts"), p, &out)
+	return &out, s.c.post(noMutationRetry(ctx), orgPath(orgID, "/cross-org-trusts"), p, &out)
 }
-
-// List returns all cross-org trust relationships for orgID (outbound).
+func (s *CrossOrgTrustService) Get(ctx context.Context, orgID, id string) (*CrossOrgTrust, error) {
+	var out CrossOrgTrust
+	return &out, s.c.get(ctx, orgPath(orgID, "/cross-org-trusts/"+id), &out)
+}
+func (s *CrossOrgTrustService) Update(ctx context.Context, orgID, id string, revision int64, p UpdateCrossOrgTrustParams) (*CrossOrgTrust, error) {
+	var out CrossOrgTrust
+	if revision < 1 {
+		return nil, fmt.Errorf("positive trust revision required")
+	}
+	return &out, s.c.do(withRevision(noMutationRetry(ctx), revision), "PUT", orgPath(orgID, "/cross-org-trusts/"+id), p, &out)
+}
 func (s *CrossOrgTrustService) List(ctx context.Context, orgID string) ([]CrossOrgTrust, error) {
 	var out []CrossOrgTrust
-	return out, s.c.get(ctx, orgPath(orgID, "/cross-org-trusts"), &out)
+	e := s.c.get(ctx, orgPath(orgID, "/cross-org-trusts"), &out)
+	return out, e
 }
-
-// ListInbound returns trusts where other orgs trust orgID.
 func (s *CrossOrgTrustService) ListInbound(ctx context.Context, orgID string) ([]CrossOrgTrust, error) {
 	var out []CrossOrgTrust
-	return out, s.c.get(ctx, orgPath(orgID, "/cross-org-trusts/inbound"), &out)
+	e := s.c.get(ctx, orgPath(orgID, "/cross-org-trusts/inbound"), &out)
+	return out, e
 }
 
-// Revoke removes a cross-org trust relationship.
-func (s *CrossOrgTrustService) Revoke(ctx context.Context, orgID, trustID string) error {
-	return s.c.delete(ctx, orgPath(orgID, fmt.Sprintf("/cross-org-trusts/%s", trustID)))
+// Revoke preserves the legacy DELETE. New callers can Update with revision and IsActive=false.
+func (s *CrossOrgTrustService) Revoke(ctx context.Context, orgID, id string) error {
+	return s.c.delete(noMutationRetry(ctx), orgPath(orgID, "/cross-org-trusts/"+id))
 }
 
-// CrossOrgTrust represents a token-exchange trust relationship.
 type CrossOrgTrust struct {
-	ID             string    `json:"id"`
-	OrgID          string    `json:"org_id"`
-	TrustedOrgSlug string    `json:"trusted_org_slug"`
-	TrustedOrgID   string    `json:"trusted_org_id"`
-	AllowedScopes  []string  `json:"allowed_scopes,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID               string    `json:"id"`
+	SourceOrgID      string    `json:"source_org_id"`
+	TargetOrgID      string    `json:"target_org_id"`
+	TargetOrgSlug    string    `json:"target_org_slug,omitempty"`
+	AllowedScopes    []string  `json:"allowed_scopes"`
+	AllowedClientIDs []string  `json:"allowed_client_ids"`
+	MaxTokenTTL      *int      `json:"max_token_ttl,omitempty"`
+	RequireMFA       bool      `json:"require_mfa"`
+	IsActive         bool      `json:"is_active"`
+	Revision         int64     `json:"revision"`
+	CreatedAt        time.Time `json:"created_at"`
+	// Deprecated response aliases. They never change request direction.
+	OrgID          string `json:"-"`
+	TrustedOrgID   string `json:"-"`
+	TrustedOrgSlug string `json:"-"`
+}
+
+func (t *CrossOrgTrust) UnmarshalJSON(data []byte) error {
+	type wire CrossOrgTrust
+	var v wire
+	if e := json.Unmarshal(data, &v); e != nil {
+		return e
+	}
+	*t = CrossOrgTrust(v)
+	t.OrgID = t.SourceOrgID
+	t.TrustedOrgID = t.TargetOrgID
+	t.TrustedOrgSlug = t.TargetOrgSlug
+	return nil
 }
 
 // ── Admin API keys ────────────────────────────────────────────────────────────

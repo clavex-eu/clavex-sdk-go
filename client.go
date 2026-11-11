@@ -161,6 +161,7 @@ type Client struct {
 	AuthZen       *AuthZenService
 	DeviceTrust   *DeviceTrustService
 	CrossOrgTrust *CrossOrgTrustService
+	Delegation    *DelegationService
 	APIKeys       *APIKeyService
 	CIBA          *CIBAService
 
@@ -242,6 +243,7 @@ func New(baseURL string, opts ...Option) (*Client, error) {
 	c.AuthZen = &AuthZenService{c: c}
 	c.DeviceTrust = &DeviceTrustService{c: c}
 	c.CrossOrgTrust = &CrossOrgTrustService{c: c}
+	c.Delegation = &DelegationService{c: c}
 	c.APIKeys = &APIKeyService{c: c}
 	c.CIBA = &CIBAService{c: c}
 
@@ -363,7 +365,11 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 	}
 
 	var lastErr error
-	for attempt := 0; attempt < c.retry.MaxAttempts; attempt++ {
+	attempts := c.retry.MaxAttempts
+	if disabled, _ := ctx.Value(noRetryKey{}).(bool); disabled {
+		attempts = 1
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
 			if err := c.retry.sleep(ctx, attempt-1); err != nil {
 				return err
@@ -402,6 +408,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 			req.Header.Set("Content-Type", "application/json")
 		}
 		applyManagedHeaders(ctx, req)
+		if rev, ok := ctx.Value(revisionKey{}).(int64); ok {
+			req.Header.Set("If-Match", fmt.Sprintf("\"%d\"", rev))
+		}
 
 		resp, err := c.hc.Do(req)
 		if err != nil {
