@@ -23,14 +23,10 @@ func WithHTTPClient(hc *http.Client) Option {
 	return func(c *Client) { c.hc = hc }
 }
 
-// WithCredentials configures automatic login (fetches + refreshes the JWT).
+// WithCredentials no longer sends passwords to the cookie-only admin login.
+// Deprecated: use WithAPIKey or an independently authorized WithToken credential.
 func WithCredentials(orgSlug, email, password string) Option {
-	return func(c *Client) {
-		c.orgSlug = orgSlug
-		c.email = email
-		c.password = password
-		c.autoAuth = true
-	}
+	return func(c *Client) { c.passwordMigration = true }
 }
 
 // WithToken sets a pre-acquired admin JWT. The caller is responsible for
@@ -121,14 +117,10 @@ type Client struct {
 	cb    *circuitBreaker
 
 	// auth state
-	mu       sync.RWMutex
-	token    string
-	tokenExp time.Time
-	autoAuth bool
-	apiKey   string
-	orgSlug  string
-	email    string
-	password string
+	mu                sync.RWMutex
+	token             string
+	apiKey            string
+	passwordMigration bool
 
 	// Services — core
 	Auth              *AuthService
@@ -197,12 +189,12 @@ type Client struct {
 // New creates a Clavex management client.
 //
 //	client, err := clavex.New("https://auth.example.com",
-//	    clavex.WithCredentials("acme", "admin@acme.com", "s3cr3t"),
+//	    clavex.WithAPIKey(os.Getenv("CLAVEX_API_KEY")),
 //	)
 func New(baseURL string, opts ...Option) (*Client, error) {
 	baseURL = strings.TrimRight(baseURL, "/")
-	if _, err := url.Parse(baseURL); err != nil {
-		return nil, fmt.Errorf("invalid base URL: %w", err)
+	if u, err := url.Parse(baseURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, &AuthConfigurationError{}
 	}
 	c := &Client{
 		base: baseURL,
@@ -280,75 +272,20 @@ func New(baseURL string, opts ...Option) (*Client, error) {
 		c.retry.MaxAttempts = 1
 	}
 
-	// Eagerly authenticate if credentials are provided so callers get an error
-	// immediately rather than on the first API call.
-	if c.autoAuth {
-		if err := c.refreshToken(context.Background()); err != nil {
-			return nil, fmt.Errorf("initial authentication failed: %w", err)
-		}
+	if c.hc == nil {
+		return nil, &AuthConfigurationError{}
 	}
+	if c.passwordMigration {
+		return nil, &AuthMigrationError{}
+	}
+	if c.apiKey != "" && c.token != "" {
+		return nil, &AuthConfigurationError{}
+	}
+	copyClient := *c.hc
+	copyClient.Jar = nil // Header credentials never borrow ambient browser sessions.
+	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.hc = &copyClient
 	return c, nil
-}
-
-// ── Token management ──────────────────────────────────────────────────────────
-
-func (c *Client) refreshToken(ctx context.Context) error {
-	body, _ := json.Marshal(map[string]string{
-		"org_slug": c.orgSlug,
-		"email":    c.email,
-		"password": c.password,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.base+"/api/v1/auth/login", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
-		return &APIError{StatusCode: resp.StatusCode, Body: string(b)}
-	}
-
-	var result struct {
-		Token     string `json:"token"`
-		ExpiresIn int    `json:"expires_in"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return fmt.Errorf("decode login response: %w", err)
-	}
-	c.mu.Lock()
-	c.token = result.Token
-	c.tokenExp = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second)
-	c.mu.Unlock()
-	return nil
-}
-
-// bearerToken returns a valid token, refreshing if needed.
-func (c *Client) bearerToken(ctx context.Context) (string, error) {
-	c.mu.RLock()
-	t, exp := c.token, c.tokenExp
-	c.mu.RUnlock()
-
-	if t == "" {
-		return "", fmt.Errorf("no authentication token: call WithCredentials or WithToken")
-	}
-	// Refresh if within 60 s of expiry (or already expired).
-	if c.autoAuth && !exp.IsZero() && time.Until(exp) < 60*time.Second {
-		if err := c.refreshToken(ctx); err != nil {
-			return "", err
-		}
-		c.mu.RLock()
-		t = c.token
-		c.mu.RUnlock()
-	}
-	return t, nil
 }
 
 // ── HTTP helpers ──────────────────────────────────────────────────────────────
@@ -381,13 +318,14 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 			return ErrCircuitOpen{}
 		}
 
-		var token string
-		if c.apiKey == "" {
-			var err error
-			token, err = c.bearerToken(ctx)
-			if err != nil {
-				return err
-			}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		c.mu.RLock()
+		token, apiKey := c.token, c.apiKey
+		c.mu.RUnlock()
+		if token == "" && apiKey == "" {
+			return &AuthConfigurationError{}
 		}
 
 		var bodyReader io.Reader
@@ -399,8 +337,8 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 		if err != nil {
 			return err
 		}
-		if c.apiKey != "" {
-			req.Header.Set("X-API-Key", c.apiKey)
+		if apiKey != "" {
+			req.Header.Set("X-API-Key", apiKey)
 		} else {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -418,17 +356,20 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 			if c.cb != nil {
 				c.cb.failure()
 			}
-			lastErr = err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			lastErr = fmt.Errorf("management transport error: %s", redactAuthentication(err.Error(), token, apiKey))
 			continue
 		}
 
 		respBody, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 
-		if resp.StatusCode >= 400 {
-			apiErr := &APIError{StatusCode: resp.StatusCode, Body: string(respBody)}
+		if resp.StatusCode >= 300 {
+			apiErr := &APIError{StatusCode: resp.StatusCode, Body: redactAuthentication(string(respBody), token, apiKey)}
 			// Only retry on configured status codes.
-			if c.retry.MaxAttempts > 1 && c.retry.shouldRetry(resp.StatusCode) {
+			if resp.StatusCode != 401 && resp.StatusCode != 403 && c.retry.MaxAttempts > 1 && c.retry.shouldRetry(resp.StatusCode) {
 				if c.cb != nil {
 					c.cb.failure()
 				}

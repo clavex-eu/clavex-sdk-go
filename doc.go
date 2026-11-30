@@ -3,7 +3,7 @@
 // # Quickstart
 //
 //	client, err := clavex.New("https://auth.example.com",
-//	    clavex.WithCredentials("myorg", "admin@example.com", "password"),
+//	    clavex.WithAPIKey(os.Getenv("CLAVEX_API_KEY")),
 //	)
 //	if err != nil {
 //	    log.Fatal(err)

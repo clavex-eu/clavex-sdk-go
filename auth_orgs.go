@@ -15,23 +15,13 @@ type LoginParams struct {
 	Password string `json:"password"`
 }
 
-// Login authenticates an admin user and returns the JWT.
-// When using WithCredentials, this is called automatically — you do not need
-// to call it directly unless you want the raw response.
-//
-//	resp, err := client.Auth.Login(ctx, clavex.LoginParams{
-//	    OrgSlug: "acme", Email: "admin@acme.com", Password: "secret",
-//	})
+// Login is retained as a typed migration error; it never sends a password.
+// Deprecated: admin login creates an HttpOnly browser session, not an OAuth token.
 func (s *AuthService) Login(ctx context.Context, p LoginParams) (*LoginResponse, error) {
-	var out LoginResponse
-	if err := s.c.post(ctx, "/api/v1/auth/login", p, &out); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// Also store in the client so subsequent calls use the fresh token.
-	s.c.mu.Lock()
-	s.c.token = out.Token
-	s.c.mu.Unlock()
-	return &out, nil
+	return nil, &AuthMigrationError{}
 }
 
 // SetToken overrides the current bearer token.
@@ -39,6 +29,7 @@ func (s *AuthService) Login(ctx context.Context, p LoginParams) (*LoginResponse,
 func (s *AuthService) SetToken(token string) {
 	s.c.mu.Lock()
 	s.c.token = token
+	s.c.apiKey = ""
 	s.c.mu.Unlock()
 }
 
