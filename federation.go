@@ -2,6 +2,7 @@ package clavex
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"time"
 )
@@ -17,19 +18,25 @@ type FederationService struct{ c *Client }
 
 // FederationSubordinate is a registered subordinate entity statement.
 type FederationSubordinate struct {
-	ID                       string    `json:"id"`
-	EntityID                 string    `json:"entity_id"`
-	Name                     string    `json:"name"`
-	EntityTypes              []string  `json:"entity_types"`
-	TrustMarkIDs             []string  `json:"trust_mark_ids,omitempty"`
-	Status                   string    `json:"status"`
-	StatementLifetimeSeconds int       `json:"statement_lifetime_seconds,omitempty"`
-	CreatedAt                time.Time `json:"created_at"`
-	UpdatedAt                time.Time `json:"updated_at"`
+	JWKSURI                  string          `json:"jwks_uri,omitempty"`
+	JWKS                     json.RawMessage `json:"jwks,omitempty"`
+	MetadataOverride         json.RawMessage `json:"metadata_override,omitempty"`
+	MetadataPolicy           json.RawMessage `json:"metadata_policy,omitempty"`
+	Constraints              json.RawMessage `json:"constraints,omitempty"`
+	ID                       string          `json:"id"`
+	EntityID                 string          `json:"entity_id"`
+	Name                     string          `json:"name"`
+	EntityTypes              []string        `json:"entity_types"`
+	TrustMarkIDs             []string        `json:"trust_mark_ids,omitempty"`
+	Status                   string          `json:"status"`
+	StatementLifetimeSeconds int             `json:"statement_lifetime_seconds,omitempty"`
+	CreatedAt                time.Time       `json:"created_at"`
+	UpdatedAt                time.Time       `json:"updated_at"`
 }
 
 // RegisterSubordinateParams registers or updates a subordinate entity.
 type RegisterSubordinateParams struct {
+	Constraints              json.RawMessage        `json:"constraints,omitempty"`
 	EntityID                 string                 `json:"entity_id"`
 	Name                     string                 `json:"name"`
 	EntityTypes              []string               `json:"entity_types"`
