@@ -72,3 +72,49 @@ func (s *SessionService) ListByUser(ctx context.Context, orgID, userID string) (
 func (s *SessionService) RevokeAllByUser(ctx context.Context, orgID, userID string) error {
 	return s.c.delete(ctx, orgPath(orgID, fmt.Sprintf("/users/%s/sessions", userID)))
 }
+
+// IdentityProviderRegistration is the flat administrative registration
+// contract used by current Clavex servers. The legacy SDK methods keep their
+// original wire format for consumers of older installations.
+type IdentityProviderRegistration struct {
+	AppleTeamID       *string           `json:"apple_team_id,omitempty"`
+	AppleKeyID        *string           `json:"apple_key_id,omitempty"`
+	Name              string            `json:"name"`
+	ProviderType      string            `json:"provider_type"`
+	ClientID          string            `json:"client_id"`
+	ClientSecret      string            `json:"client_secret,omitempty"`
+	AuthorizationURL  string            `json:"authorization_url"`
+	TokenURL          string            `json:"token_url"`
+	UserinfoURL       *string           `json:"userinfo_url"`
+	Scopes            string            `json:"scopes"`
+	EmailClaim        string            `json:"email_claim"`
+	FirstNameClaim    string            `json:"first_name_claim"`
+	LastNameClaim     string            `json:"last_name_claim"`
+	IsActive          bool              `json:"is_active"`
+	AllowJIT          bool              `json:"allow_jit"`
+	RolesClaim        *string           `json:"roles_claim"`
+	RoleClaimMappings map[string]string `json:"role_claim_mappings"`
+}
+
+func (s *IDPService) SaveRegistration(ctx context.Context, orgID, id string, p IdentityProviderRegistration) (*IdentityProvider, error) {
+	var out IdentityProvider
+	if id == "" {
+		return &out, s.c.post(ctx, orgPath(orgID, "/identity-providers"), p, &out)
+	}
+	return &out, s.c.patch(ctx, orgPath(orgID, "/identity-providers/"+id), p, &out)
+}
+
+// GetRegistration uses the organization collection, which is available even
+// when the server does not expose a per-provider GET.
+func (s *IDPService) GetRegistration(ctx context.Context, orgID, id string) (*IdentityProvider, error) {
+	providers, err := s.List(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range providers {
+		if providers[i].ID == id {
+			return &providers[i], nil
+		}
+	}
+	return nil, &APIError{StatusCode: 404}
+}

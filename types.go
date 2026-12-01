@@ -101,6 +101,8 @@ type ProtocolMapper struct {
 
 // IdentityProvider is an upstream OIDC/OAuth2 SSO provider.
 type IdentityProvider struct {
+	AppleTeamID       *string           `json:"apple_team_id,omitempty"`
+	AppleKeyID        *string           `json:"apple_key_id,omitempty"`
 	ID                string            `json:"id"`
 	OrgID             string            `json:"org_id"`
 	Name              string            `json:"name"`
@@ -336,8 +338,8 @@ type OrgUsage struct {
 	OrgID          string         `json:"org_id"`
 	WindowStart    time.Time      `json:"window_start"`
 	WindowEnd      time.Time      `json:"window_end"`
-	MAU            int            `json:"mau"`             // Monthly Active Users
-	DAU            int            `json:"dau"`             // Daily Active Users (trailing 24h)
+	MAU            int            `json:"mau"` // Monthly Active Users
+	DAU            int            `json:"dau"` // Daily Active Users (trailing 24h)
 	TotalLogins    int            `json:"total_logins"`
 	SuccessLogins  int            `json:"success_logins"`
 	FailedLogins   int            `json:"failed_logins"`
@@ -355,12 +357,12 @@ type ClientUsage struct {
 
 // SecurityPosture is the org-level security health summary.
 type SecurityPosture struct {
-	OrgID           string                   `json:"org_id"`
-	Score           int                      `json:"score"` // 0–100
-	MFAAdoptionPct  float64                  `json:"mfa_adoption_pct"`
+	OrgID            string                  `json:"org_id"`
+	Score            int                     `json:"score"` // 0–100
+	MFAAdoptionPct   float64                 `json:"mfa_adoption_pct"`
 	UnverifiedEmails int                     `json:"unverified_emails"`
-	InactiveUsers   int                      `json:"inactive_users"`
-	Recommendations []PostureRecommendation  `json:"recommendations,omitempty"`
+	InactiveUsers    int                     `json:"inactive_users"`
+	Recommendations  []PostureRecommendation `json:"recommendations,omitempty"`
 }
 
 // PostureRecommendation is a single actionable security improvement.
@@ -375,27 +377,27 @@ type PostureRecommendation struct {
 
 // LoginHistoryEntry is a single authentication event in the immutable log.
 type LoginHistoryEntry struct {
-	ID         string     `json:"id"`
-	OrgID      string     `json:"org_id"`
-	UserID     *string    `json:"user_id,omitempty"`
-	Email      string     `json:"email,omitempty"`
-	ClientID   string     `json:"client_id,omitempty"`
-	Method     string     `json:"method"` // "password"|"totp"|"webauthn"|"oidc"|...
-	Success    bool       `json:"success"`
-	IPAddress  *string    `json:"ip_address,omitempty"`
-	Country    *string    `json:"country,omitempty"`
-	UserAgent  *string    `json:"user_agent,omitempty"`
-	FailReason *string    `json:"fail_reason,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
+	ID         string    `json:"id"`
+	OrgID      string    `json:"org_id"`
+	UserID     *string   `json:"user_id,omitempty"`
+	Email      string    `json:"email,omitempty"`
+	ClientID   string    `json:"client_id,omitempty"`
+	Method     string    `json:"method"` // "password"|"totp"|"webauthn"|"oidc"|...
+	Success    bool      `json:"success"`
+	IPAddress  *string   `json:"ip_address,omitempty"`
+	Country    *string   `json:"country,omitempty"`
+	UserAgent  *string   `json:"user_agent,omitempty"`
+	FailReason *string   `json:"fail_reason,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // ── Rate limits ───────────────────────────────────────────────────────────────
 
 // RateLimitConfig defines per-org login rate-limit thresholds.
 type RateLimitConfig struct {
-	OrgID                string `json:"org_id,omitempty"`
+	OrgID string `json:"org_id,omitempty"`
 	// MaxAttemptsPerMinute is the maximum login attempts per user per minute.
-	MaxAttemptsPerMinute int    `json:"max_attempts_per_minute"`
+	MaxAttemptsPerMinute int `json:"max_attempts_per_minute"`
 	// LockoutDurationSeconds is how long a user is locked out after exceeding
 	// the threshold.
 	LockoutDurationSeconds int `json:"lockout_duration_seconds"`
