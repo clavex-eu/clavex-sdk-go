@@ -31,6 +31,18 @@ type FederationConfigRef struct {
 	ProviderID string
 }
 
+// WalletFederationDraft06 is experimental public policy data. Omit the tenant
+// setting for stable behavior. Never include wallet attestations or private keys.
+type WalletFederationDraft06 struct {
+	Version           string              `json:"version"`
+	TrustAnchor       string              `json:"trust_anchor"`
+	WalletProviders   []string            `json:"wallet_providers,omitempty"`
+	CredentialIssuers []string            `json:"credential_issuers,omitempty"`
+	IssuanceTypes     []string            `json:"issuance_types,omitempty"`
+	VerifierQueries   []json.RawMessage   `json:"verifier_queries,omitempty"`
+	RequiredMarks     map[string][]string `json:"required_marks,omitempty"`
+}
+
 type FederationConfiguration map[string]json.RawMessage
 
 type FederationConfigSnapshot struct {

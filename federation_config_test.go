@@ -56,3 +56,20 @@ func TestFederationConfigSDKAdminContracts(t *testing.T) {
 		})
 	}
 }
+
+func TestWalletFederationDraft06PublicConfiguration(t *testing.T) {
+	policy := WalletFederationDraft06{Version: "draft-06", TrustAnchor: "https://anchor.example", WalletProviders: []string{"https://wallet.example"}, IssuanceTypes: []string{"https://issuer.example/type"}}
+	raw, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := FederationConfiguration{"wallet_federation": raw}
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]WalletFederationDraft06
+	if err = json.Unmarshal(body, &decoded); err != nil || decoded["wallet_federation"].Version != "draft-06" {
+		t.Fatal("draft policy lost", err)
+	}
+}
