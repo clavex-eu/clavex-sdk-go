@@ -60,6 +60,39 @@ type TrustMarkType struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+// UnmarshalJSON accepts actual repository records and historical SDK records.
+func (t *TrustMarkType) UnmarshalJSON(data []byte) error {
+	type normalized TrustMarkType
+	var wire struct {
+		normalized
+		WireID       string    `json:"TrustMarkID"`
+		WireLogo     string    `json:"LogoURI"`
+		WireRef      string    `json:"RefURI"`
+		WireLifetime int       `json:"LifetimeSecs"`
+		WireCreated  time.Time `json:"CreatedAt"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*t = TrustMarkType(wire.normalized)
+	if t.TrustMarkID == "" {
+		t.TrustMarkID = wire.WireID
+	}
+	if t.LogoURI == "" {
+		t.LogoURI = wire.WireLogo
+	}
+	if t.RefURI == "" {
+		t.RefURI = wire.WireRef
+	}
+	if t.LifetimeSeconds == 0 {
+		t.LifetimeSeconds = wire.WireLifetime
+	}
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = wire.WireCreated
+	}
+	return nil
+}
+
 // UpsertTrustMarkTypeParams creates or replaces a trust-mark type.
 type UpsertTrustMarkTypeParams struct {
 	TrustMarkID     string `json:"trust_mark_id"`
