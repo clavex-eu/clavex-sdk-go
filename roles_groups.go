@@ -97,7 +97,7 @@ func (s *GroupService) ListMembers(ctx context.Context, orgID, groupID string) (
 
 // AddMember adds a user to a group.
 func (s *GroupService) AddMember(ctx context.Context, orgID, groupID, userID string) error {
-	return s.c.put(ctx, orgPath(orgID, fmt.Sprintf("/groups/%s/members/%s", groupID, userID)), nil, nil)
+	return s.c.post(ctx, orgPath(orgID, fmt.Sprintf("/groups/%s/members", groupID)), map[string]string{"user_id": userID}, nil)
 }
 
 // RemoveMember removes a user from a group.
