@@ -38,6 +38,8 @@ func (s *UserService) Create(ctx context.Context, orgID string, p CreateUserPara
 }
 
 // List returns every user in orgID.
+//
+// Deprecated: use ListPage. The legacy array cannot represent the server page envelope.
 func (s *UserService) List(ctx context.Context, orgID string) ([]User, error) {
 	var out []User
 	return out, s.c.get(ctx, orgPath(orgID, "/users"), &out)

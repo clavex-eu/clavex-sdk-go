@@ -73,6 +73,8 @@ func (s *GroupService) Create(ctx context.Context, orgID string, p CreateGroupPa
 }
 
 // List returns all groups in orgID.
+//
+// Deprecated: use ListPage. The legacy array cannot represent the server page envelope.
 func (s *GroupService) List(ctx context.Context, orgID string) ([]Group, error) {
 	var out []Group
 	return out, s.c.get(ctx, orgPath(orgID, "/groups"), &out)

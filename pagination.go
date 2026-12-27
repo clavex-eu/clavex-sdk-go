@@ -10,15 +10,15 @@ import (
 
 // Page is a single page of results returned by cursor-paginated list methods.
 //
-//	page, err := client.Users.ListPage(ctx, orgID, clavex.ListOptions{Limit: 50})
-//	for _, u := range page.Items {
-//	    fmt.Println(u.Email)
-//	}
-//	if page.NextCursor != "" {
-//	    next, err := client.Users.ListPage(ctx, orgID, clavex.ListOptions{
-//	        Cursor: page.NextCursor, Limit: 50,
-//	    })
-//	}
+//		page, err := client.Users.ListPage(ctx, orgID, clavex.DirectoryOptions{Limit: 50}, "")
+//		for _, u := range page.Items {
+//		    fmt.Println(u.Email)
+//		}
+//		if page.NextCursor != "" {
+//		    next, err := client.Users.ListPage(ctx, orgID, clavex.DirectoryOptions{
+//		        Cursor: page.NextCursor, Limit: 50,
+//	    }, "")
+//		}
 type Page[T any] struct {
 	Items      []T    `json:"items"`
 	Total      int    `json:"total,omitempty"`
