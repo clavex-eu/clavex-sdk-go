@@ -19,30 +19,37 @@ Requires Go 1.21+.
 
 ## Quickstart
 
+Use a tenant-scoped key with user read access. See [management authentication](AUTH_MIGRATION.md).
+
 ```go
 package main
 
 import (
 	"context"
+	"os"
 	"log"
 
 	clavex "github.com/clavex-eu/clavex-sdk-go"
 )
 
 func main() {
+	key := os.Getenv("CLAVEX_API_KEY")
+	if key == "" {
+		log.Fatal("Missing tenant management key")
+	}
 	client, err := clavex.New("https://auth.example.com",
-		clavex.WithCredentials("myorg", "admin@example.com", "password"),
+		clavex.WithAPIKey(key),
 	)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	ctx := context.Background()
-	users, err := client.Users.List(ctx, "org-id")
+	user, err := client.Users.Get(ctx, "org-id", "user-id")
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("found %d users", len(users))
+	log.Print(user.ID)
 }
 ```
 
